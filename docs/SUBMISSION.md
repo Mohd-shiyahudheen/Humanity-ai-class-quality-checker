@@ -1,6 +1,6 @@
 # Submission checklist
 
-Fill in the blanks, then send the access code to the organiser privately. Never commit the code.
+Fill in the blanks before submitting.
 
 | Item | Value | Done |
 |---|---|---|
@@ -10,7 +10,6 @@ Fill in the blanks, then send the access code to the organiser privately. Never 
 | App link (Vercel) | ____ | [ ] |
 | API health (Render) | ____/health | [ ] |
 | Repository link | ____ | [ ] |
-| Access code | sent privately to the organiser, not written here | [ ] |
 | AI interaction history | `docs/ai_history/`, exports added and redacted | [ ] |
 | Explanation (≤ 300 words) | `docs/EXPLANATION.md`, word count checked | [ ] |
 | Organiser permission for Render and Groq (and vision, if used) | in writing | [ ] |

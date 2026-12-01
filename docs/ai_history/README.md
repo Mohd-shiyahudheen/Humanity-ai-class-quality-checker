@@ -11,7 +11,7 @@ The challenge asks for the prompts and conversations used with AI assistants, wi
 ## Before committing, remove
 
 - Your name, email, phone number and any account IDs.
-- API keys, access codes and tokens (search for `gsk_`, `APP_ACCESS_CODE`, `Bearer`).
+- API keys and tokens (search for `gsk_` and `Bearer`).
 - Any file name, transcript text, quote or description from a real recording.
 - Conversations unrelated to this challenge.
 

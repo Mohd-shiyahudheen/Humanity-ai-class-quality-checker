@@ -13,5 +13,5 @@ for (const entry of await readdir(cfg.runtimeDir)) {
 }
 
 createApp(cfg).listen(cfg.port, () => {
-  log("listening", { port: cfg.port, cloudAi: cfg.allowCloudAi, accessCodeSet: Boolean(cfg.accessCode) });
+  log("listening", { port: cfg.port, cloudAi: cfg.allowCloudAi, cloudVision: cfg.allowCloudVision });
 });

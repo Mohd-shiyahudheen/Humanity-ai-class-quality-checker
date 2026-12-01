@@ -25,13 +25,11 @@ const STEPS: { stage: Stage; text: string; ai?: boolean }[] = [
   { stage: "building_report", text: "Write the report" },
 ];
 
-const CODE_KEY = "cq-access-code";
 const mb = (bytes: number) => `${(bytes / 1048576).toFixed(bytes > 1048576 * 10 ? 0 : 1)} MB`;
 const field = "block w-full rounded-md border border-ink/25 bg-panel px-3 py-2.5 hover:border-ink/50 focus:border-excellent focus:outline-none focus:ring-2 focus:ring-excellent/25";
 
 export default function Home() {
   const [server, setServer] = useState<Server>({ state: "checking" });
-  const [code, setCode] = useState("");
   const [mode, setMode] = useState<"file" | "link">("file");
   const [file, setFile] = useState<File | null>(null);
   const [link, setLink] = useState("");
@@ -41,7 +39,6 @@ export default function Home() {
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const resultsRef = useRef<HTMLElement>(null);
 
-  useEffect(() => setCode(sessionStorage.getItem(CODE_KEY) ?? ""), []);
 
   // Wake the free-tier server as soon as the page opens; it sleeps after 15 idle minutes.
   useEffect(() => {
@@ -77,7 +74,7 @@ export default function Home() {
     (id: string) => {
       const tick = async () => {
         try {
-          const job = await getJob(id, code);
+          const job = await getJob(id);
           if (job.stage === "done" && job.result) return setRun({ state: "done", report: job.result });
           if (job.stage === "failed") return setRun({ state: "error", message: job.error?.message ?? "Processing failed." });
           setRun({ state: "processing", job });
@@ -91,23 +88,21 @@ export default function Home() {
       };
       void tick();
     },
-    [code],
+    [],
   );
 
   async function submit() {
-    if (!code) return setRun({ state: "error", message: "Enter the access code first." });
-    sessionStorage.setItem(CODE_KEY, code);
     setSentMode(mode);
     try {
       let id: string;
       if (mode === "file") {
         if (!file) return setRun({ state: "error", message: "Choose a recording to upload." });
         setRun({ state: "uploading", fraction: 0 });
-        id = await uploadFile(file, code, (fraction) => setRun({ state: "uploading", fraction }));
+        id = await uploadFile(file, (fraction) => setRun({ state: "uploading", fraction }));
       } else {
         if (!link.trim()) return setRun({ state: "error", message: "Paste a link to a recording." });
         setRun({ state: "processing", job: null });
-        id = await submitLink(link.trim(), code);
+        id = await submitLink(link.trim());
       }
       setRun({ state: "processing", job: null });
       poll(id);
@@ -135,13 +130,6 @@ export default function Home() {
           <ServerNote server={server} />
 
           <div className="mt-8 space-y-6">
-            <div>
-              <label className="block text-sm font-bold" htmlFor="code">
-                Access code
-              </label>
-              <input id="code" type="password" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} className={`mt-1.5 ${field}`} />
-              <p className="mt-1 text-xs text-muted">Provided by the organiser.</p>
-            </div>
 
             <fieldset disabled={busy}>
               <legend className="text-sm font-bold">Recording</legend>

@@ -9,8 +9,6 @@ services:
     healthCheckPath: /health
     autoDeploy: true
     envVars:
-      - key: APP_ACCESS_CODE
-        sync: false
       - key: ALLOWED_ORIGINS
         sync: false
       - key: GROQ_API_KEY

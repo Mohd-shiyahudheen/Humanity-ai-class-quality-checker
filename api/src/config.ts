@@ -34,7 +34,6 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env) {
   const rubric = RubricSchema.parse(JSON.parse(readFileSync(rubricPath, "utf8")));
   return {
     port: num(env.PORT, 8080),
-    accessCode: env.APP_ACCESS_CODE ?? "",
     allowedOrigins: (env.ALLOWED_ORIGINS ?? "")
       .split(",")
       .map((s) => s.trim())

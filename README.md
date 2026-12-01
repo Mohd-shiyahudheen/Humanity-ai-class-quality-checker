@@ -23,7 +23,6 @@ browser ──(upload or link, direct)──> Render: Express API + ffmpeg (Dock
   - `POST /analyses` accepts a multipart upload or `{ "link": "https://…" }`.
   - `GET /analyses/:id` returns the stage, progress and result.
   - `GET /health`.
-  - Analysis routes need the `x-access-code` header.
 - `web/`: one Next.js page. It wakes the server, uploads with progress, polls the job and shows the report.
 - No database, analytics or telemetry. Each job's files are deleted in a `finally` block, and logs hold only job IDs, stages, timings and error codes.
 
@@ -65,7 +64,6 @@ At the repository root, `npm run check` fails if tracked files or git history co
 
 | Name | Where | Purpose |
 |---|---|---|
-| `APP_ACCESS_CODE` | Render | Required header for analysis routes. Share it privately. |
 | `ALLOWED_ORIGINS` | Render | Comma-separated web origins allowed by CORS (the Vercel URL). |
 | `GROQ_API_KEY` | Render only | Groq key. Never put it in `web/`. |
 | `ALLOW_CLOUD_AI` | Render | `true` enables Groq transcription and rubric. Off by default. |

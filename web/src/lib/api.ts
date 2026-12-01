@@ -41,21 +41,20 @@ export async function getHealth(signal?: AbortSignal): Promise<Health> {
   return HealthSchema.parse(await call("/health", { signal, cache: "no-store" }));
 }
 
-export async function submitLink(link: string, code: string) {
+export async function submitLink(link: string) {
   const body = await call("/analyses", {
     method: "POST",
-    headers: { "content-type": "application/json", "x-access-code": code },
+    headers: { "content-type": "application/json" },
     body: JSON.stringify({ link }),
   });
   return CreateJobResponseSchema.parse(body).id;
 }
 
 /** XHR instead of fetch so the page can show upload progress. The file goes straight to the API. */
-export function uploadFile(file: File, code: string, onProgress: (fraction: number) => void): Promise<string> {
+export function uploadFile(file: File, onProgress: (fraction: number) => void): Promise<string> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", API_URL + "/analyses");
-    xhr.setRequestHeader("x-access-code", code);
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
     xhr.onerror = () => reject(new ApiError("NETWORK", "The upload was interrupted. Check your connection and try again.", 0));
     xhr.onload = () => {
@@ -75,8 +74,8 @@ export function uploadFile(file: File, code: string, onProgress: (fraction: numb
   });
 }
 
-export async function getJob(id: string, code: string): Promise<JobStatus> {
-  const body = await call(`/analyses/${encodeURIComponent(id)}`, { headers: { "x-access-code": code }, cache: "no-store" });
+export async function getJob(id: string): Promise<JobStatus> {
+  const body = await call(`/analyses/${encodeURIComponent(id)}`, { cache: "no-store" });
   const parsed = JobStatusSchema.safeParse(body);
   if (!parsed.success)
     throw new ApiError("BAD_RESPONSE", "The server sent a result this page cannot read. The page and server versions may differ; reload the page and try again.", 200);

@@ -1,7 +1,6 @@
 import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { rateLimit } from "express-rate-limit";
-import { createHash, timingSafeEqual } from "node:crypto";
 import { rm } from "node:fs/promises";
 import type { Config } from "./config.js";
 import { AppError } from "./errors.js";
@@ -27,7 +26,7 @@ export function createApp(cfg: Config, store = new JobStore(cfg.resultTtlMs)) {
     if (origin && !originAllowed(origin)) return next(new AppError("ORIGIN_NOT_ALLOWED", "This site is not allowed to use the API.", 403));
     next();
   });
-  app.use(cors({ origin: (o, cb) => cb(null, !o || originAllowed(o)), allowedHeaders: ["content-type", "x-access-code"], maxAge: 600 }));
+  app.use(cors({ origin: (o, cb) => cb(null, !o || originAllowed(o)), allowedHeaders: ["content-type"], maxAge: 600 }));
 
   app.get("/health", (_req, res) => {
     const body: Health = {
@@ -49,16 +48,7 @@ export function createApp(cfg: Config, store = new JobStore(cfg.resultTtlMs)) {
       handler: (_req, _res, next) => next(new AppError("RATE_LIMITED", "Too many requests. Wait a minute and try again.", 429)),
     });
 
-  const requireAccessCode = (req: Request, _res: Response, next: NextFunction) => {
-    if (!cfg.accessCode) return next(new AppError("NOT_CONFIGURED", "The server has no access code configured.", 503));
-    const given = String(req.headers["x-access-code"] ?? "");
-    const a = createHash("sha256").update(given).digest();
-    const b = createHash("sha256").update(cfg.accessCode).digest();
-    if (!given || !timingSafeEqual(a, b)) return next(new AppError("BAD_ACCESS_CODE", "The access code is wrong.", 401));
-    next();
-  };
-
-  app.post("/analyses", limited(10, 10 * 60_000), requireAccessCode, async (req, res, next) => {
+  app.post("/analyses", limited(10, 10 * 60_000), async (req, res, next) => {
     const isMultipart = (req.headers["content-type"] ?? "").startsWith("multipart/form-data");
     let source: Source;
     try {
@@ -101,7 +91,7 @@ export function createApp(cfg: Config, store = new JobStore(cfg.resultTtlMs)) {
     void runJob(id, source, store, cfg);
   });
 
-  app.get("/analyses/:id", limited(120, 60_000), requireAccessCode, (req, res, next) => {
+  app.get("/analyses/:id", limited(120, 60_000), (req, res, next) => {
     const job = store.get(String(req.params.id));
     if (!job)
       return next(
