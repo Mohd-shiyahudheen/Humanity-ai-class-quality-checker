@@ -26,7 +26,9 @@ const num = (v: string | undefined, fallback: number) => {
   return v !== undefined && Number.isFinite(n) && n > 0 ? n : fallback;
 };
 
-export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
+export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env) {
+  // Trim values: .env files saved on Windows can leave a trailing \r on each value.
+  const env = Object.fromEntries(Object.entries(rawEnv).map(([k, v]) => [k, v?.trim()])) as NodeJS.ProcessEnv;
   // src/ and dist/ both sit one level below api/, so this path works in both.
   const rubricPath = path.join(import.meta.dirname, "..", "config", "rubric.json");
   const rubric = RubricSchema.parse(JSON.parse(readFileSync(rubricPath, "utf8")));
