@@ -1,0 +1,10 @@
+{
+  "name": "class-quality-check",
+  "private": true,
+  "scripts": {
+    "check": "node scripts/check-repo.mjs",
+    "sync-schemas": "node scripts/sync-schemas.mjs",
+    "hooks": "git config core.hooksPath .githooks",
+    "test": "npm --prefix api test"
+  }
+}

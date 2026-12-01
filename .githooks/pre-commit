@@ -1,0 +1,3 @@
+#!/bin/sh
+# Block commits that would add media, confidential folders, transcripts or secrets.
+exec node scripts/check-repo.mjs

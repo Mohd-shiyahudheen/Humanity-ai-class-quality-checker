@@ -1,0 +1,25 @@
+# Render Blueprint for the API. Secrets use `sync: false`: enter them in the Render dashboard.
+services:
+  - type: web
+    name: class-quality-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./api/Dockerfile
+    dockerContext: ./api
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: APP_ACCESS_CODE
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: ALLOW_CLOUD_AI
+        value: "false"
+      - key: ALLOW_CLOUD_VISION
+        value: "false"
+      - key: MAX_UPLOAD_MB
+        value: "500"
+      - key: MAX_DURATION_MIN
+        value: "90"

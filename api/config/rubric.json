@@ -1,0 +1,28 @@
+{
+  "version": "0.1-uncalibrated",
+  "calibrated": false,
+  "bands": {
+    "Excellent": 80,
+    "Good": 65,
+    "Average": 45
+  },
+  "dimensions": {
+    "participation": { "label": "Participation and interaction", "weight": 0.25 },
+    "clarity_structure": { "label": "Clarity and structure", "weight": 0.2 },
+    "understanding_feedback": { "label": "Checking understanding and feedback", "weight": 0.2 },
+    "encouragement_tone": { "label": "Encouragement and tone", "weight": 0.15 },
+    "visual_aids": { "label": "Visual teaching aids", "weight": 0.1 },
+    "delivery_conditions": { "label": "Delivery conditions", "weight": 0.1 }
+  },
+  "sound": {
+    "windowSec": 1,
+    "speechMarginDb": 12,
+    "speechFloorDb": -55,
+    "longGapSec": 15,
+    "clipPeakDb": -0.3
+  },
+  "limits": {
+    "minDurationSec": 60,
+    "minSpeechShare": 0.05
+  }
+}

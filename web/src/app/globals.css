@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+/* Exercise-book page: cool ruled paper, navy ink, red-pen marking. */
+@theme {
+  --color-paper: #fbfcfe;
+  --color-rule: #dce6f2;
+  --color-ink: #1b2a4a;
+  --color-pencil: #5b6577;
+  --color-redpen: #b8322a;
+  --color-tick: #2f7d4f;
+  --color-highlight: #fff1a8;
+  --font-sans: var(--font-atkinson), ui-sans-serif, system-ui, sans-serif;
+  --font-hand: var(--font-kalam), "Comic Sans MS", cursive;
+}
+
+html {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ruled lines sit behind the report only, aligned to the body line height. */
+.ruled {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(1.7rem - 1px),
+    var(--color-rule) calc(1.7rem - 1px),
+    var(--color-rule) 1.7rem
+  );
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-ink);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@keyframes draw-circle {
+  from {
+    stroke-dashoffset: 600;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.stamp-circle {
+  stroke-dasharray: 600;
+  animation: draw-circle 0.9s ease-out 0.2s both;
+}

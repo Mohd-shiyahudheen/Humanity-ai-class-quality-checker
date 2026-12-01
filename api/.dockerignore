@@ -1,0 +1,10 @@
+node_modules
+dist
+runtime
+.fixtures
+.env
+.env.*
+*.mp4
+*.wav
+*.ogg
+*.m4a
