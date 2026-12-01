@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Margin } from "@/components/Margin";
 import { ReportView } from "@/components/ReportView";
 import { ApiError, getHealth, getJob, submitLink, uploadFile } from "@/lib/api";
-import type { Health, JobStatus, Report } from "@/lib/schemas";
+import type { Health, JobStatus, Report, Stage } from "@/lib/schemas";
 
 type Server = { state: "checking" } | { state: "waking" } | { state: "ready"; health: Health } | { state: "down" };
 type Run =
@@ -13,19 +14,20 @@ type Run =
   | { state: "done"; report: Report }
   | { state: "error"; message: string; lost?: boolean };
 
-const STAGE_TEXT: Record<string, string> = {
-  receiving: "Receiving the upload",
-  downloading: "Downloading from the link",
-  probing: "Checking the file",
-  analysing_sound: "Listening: speech, silence and noise",
-  transcribing: "Transcribing what is said",
-  labelling_speakers: "Working out who is speaking",
-  analysing_screen: "Looking at the screen",
-  scoring_rubric: "Scoring teaching practices",
-  building_report: "Writing the report",
-};
+const STEPS: { stage: Stage; text: string; ai?: boolean }[] = [
+  { stage: "receiving", text: "Receive the upload" },
+  { stage: "downloading", text: "Download from the link" },
+  { stage: "probing", text: "Check the file" },
+  { stage: "analysing_sound", text: "Listen: speech, pauses and noise" },
+  { stage: "transcribing", text: "Transcribe what is said", ai: true },
+  { stage: "labelling_speakers", text: "Work out who is speaking", ai: true },
+  { stage: "analysing_screen", text: "Look at the screen" },
+  { stage: "scoring_rubric", text: "Score the teaching practices", ai: true },
+  { stage: "building_report", text: "Write the report" },
+];
 
 const CODE_KEY = "cq-access-code";
+const mb = (bytes: number) => `${(bytes / 1048576).toFixed(bytes > 1048576 * 10 ? 0 : 1)} MB`;
 
 export default function Home() {
   const [server, setServer] = useState<Server>({ state: "checking" });
@@ -33,7 +35,9 @@ export default function Home() {
   const [mode, setMode] = useState<"file" | "link">("file");
   const [file, setFile] = useState<File | null>(null);
   const [link, setLink] = useState("");
+  const [dragging, setDragging] = useState(false);
   const [run, setRun] = useState<Run>({ state: "idle" });
+  const [sentMode, setSentMode] = useState<"file" | "link">("file");
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => setCode(sessionStorage.getItem(CODE_KEY) ?? ""), []);
@@ -73,14 +77,9 @@ export default function Home() {
           setRun({ state: "processing", job });
           pollRef.current = setTimeout(tick, 2000);
         } catch (err) {
-          if (err instanceof ApiError && err.code === "JOB_NOT_FOUND")
-            return setRun({ state: "error", message: err.message, lost: true });
-          if (err instanceof ApiError && err.code === "RATE_LIMITED") {
-            pollRef.current = setTimeout(tick, 10_000);
-            return;
-          }
-          // Brief network blips: keep polling.
-          pollRef.current = setTimeout(tick, 5000);
+          if (err instanceof ApiError && err.code === "JOB_NOT_FOUND") return setRun({ state: "error", message: err.message, lost: true });
+          // Rate limits and brief network blips: keep polling, more slowly.
+          pollRef.current = setTimeout(tick, err instanceof ApiError && err.code === "RATE_LIMITED" ? 10_000 : 5000);
         }
       };
       void tick();
@@ -91,6 +90,7 @@ export default function Home() {
   async function submit() {
     if (!code) return setRun({ state: "error", message: "Enter the access code first." });
     sessionStorage.setItem(CODE_KEY, code);
+    setSentMode(mode);
     try {
       let id: string;
       if (mode === "file") {
@@ -110,96 +110,152 @@ export default function Home() {
   }
 
   const busy = run.state === "uploading" || run.state === "processing";
-  const limits = server.state === "ready" ? server.health.limits : null;
+  const health = server.state === "ready" ? server.health : null;
+  const steps = STEPS.filter((s) => (s.ai ? health?.cloudAi !== false : true)).filter((s) =>
+    sentMode === "file" ? s.stage !== "downloading" : s.stage !== "receiving",
+  );
 
   return (
-    <main className="mx-auto max-w-3xl px-5 pb-24 pt-12 sm:pl-24 sm:pr-8 relative">
-      <div aria-hidden className="absolute bottom-0 left-16 top-0 hidden w-px bg-redpen/40 sm:block" />
+    <div className="min-h-screen lg:grid lg:grid-cols-[minmax(13rem,1fr)_minmax(0,42rem)_minmax(15rem,1fr)]">
+      <div aria-hidden className="hidden lg:block" />
 
-      <header className="mb-10 max-w-[62ch]">
-        <h1 className="text-3xl font-bold leading-tight sm:text-4xl">How good was this class?</h1>
-        <p className="mt-3 text-pencil">
-          Give it a recording of an online class for children. It listens to the class, reads what was said and
-          looks at the screen, then rates it Poor, Average, Good or Excellent and shows the evidence.
-        </p>
-        <ServerNote server={server} />
-      </header>
+      <main className="px-5 pb-24 pt-10 sm:px-8 lg:border-l-2 lg:border-redpen/45 lg:px-12 lg:pt-16">
+        <header className="max-w-[60ch]">
+          <h1 className="text-[2.1rem] font-bold leading-[1.15] sm:text-[2.6rem]">How good was this class?</h1>
+          <p className="mt-4 text-pencil">
+            Give it a recording of an online class for children. It rates the class Poor, Average, Good or Excellent, and
+            marks up the evidence: what was said, when, and why it matters for a child&rsquo;s learning.
+          </p>
+          <ServerNote server={server} />
+        </header>
 
-      <section aria-labelledby="submit-heading" className="max-w-[62ch]">
-        <h2 id="submit-heading" className="sr-only">Submit a recording</h2>
-
-        <label className="block font-bold" htmlFor="code">
-          Access code
-        </label>
-        <input
-          id="code"
-          type="password"
-          autoComplete="off"
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          className="mt-1 w-full max-w-xs border-b-2 border-ink/30 bg-transparent py-1.5 focus:border-ink"
-        />
-
-        <fieldset className="mt-8" disabled={busy}>
-          <legend className="font-bold">Recording</legend>
-          <div className="mt-2 flex gap-6" role="radiogroup">
-            {(["file", "link"] as const).map((m) => (
-              <label key={m} className="flex cursor-pointer items-center gap-2">
-                <input type="radio" name="mode" checked={mode === m} onChange={() => setMode(m)} className="accent-ink" />
-                {m === "file" ? "Upload a file" : "Paste a link"}
-              </label>
-            ))}
+        <section aria-label="Submit a recording" className="mt-12 space-y-9">
+          <div className="relative">
+            <Margin>from the organiser</Margin>
+            <label className="block font-bold" htmlFor="code">
+              Access code
+            </label>
+            <input
+              id="code"
+              type="password"
+              autoComplete="off"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              className="mt-2 block w-full max-w-xs border-2 border-ink/25 bg-white px-3 py-2 hover:border-ink/50 focus:border-ink"
+            />
           </div>
 
-          {mode === "file" ? (
-            <div className="mt-4">
-              <input
-                type="file"
-                accept="video/*,audio/*"
-                aria-label="Recording file"
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                className="block w-full text-pencil file:mr-4 file:border-2 file:border-ink file:bg-paper file:px-4 file:py-2 file:font-bold file:text-ink hover:file:bg-highlight"
-              />
+          <fieldset className="relative" disabled={busy}>
+            <Margin>{health ? `up to ${health.limits.maxUploadMb} MB, ${health.limits.maxDurationMin} min` : "video or audio"}</Margin>
+            <legend className="font-bold">Recording</legend>
+            <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1">
+              {(["file", "link"] as const).map((m) => (
+                <label key={m} className="flex cursor-pointer items-center gap-2">
+                  <input type="radio" name="mode" checked={mode === m} onChange={() => setMode(m)} className="h-4 w-4 accent-ink" />
+                  {m === "file" ? "Upload a file" : "Paste a link"}
+                </label>
+              ))}
             </div>
-          ) : (
-            <div className="mt-4">
-              <input
-                type="url"
-                inputMode="url"
-                placeholder="https://drive.google.com/file/d/…"
-                aria-label="Link to recording"
-                value={link}
-                onChange={(e) => setLink(e.target.value)}
-                className="w-full border-b-2 border-ink/30 bg-transparent py-1.5 focus:border-ink"
-              />
-              <p className="mt-2 text-sm text-pencil">
-                A direct https link to a video or audio file, or a Google Drive file shared with &ldquo;Anyone with the
-                link&rdquo;.
-              </p>
+
+            {mode === "file" ? (
+              <label
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragging(true);
+                }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragging(false);
+                  const f = e.dataTransfer.files[0];
+                  if (f) setFile(f);
+                }}
+                className={`mt-4 flex cursor-pointer flex-col gap-1 border-2 border-dashed px-5 py-6 focus-within:outline focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-ink ${
+                  dragging ? "border-ink bg-highlight/60" : "border-ink/30 bg-white hover:border-ink/60"
+                }`}
+              >
+                <input type="file" accept="video/*,audio/*" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+                {file ? (
+                  <>
+                    <span className="font-bold break-all">{file.name}</span>
+                    <span className="text-sm text-pencil">{mb(file.size)}. Click to choose a different file.</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="font-bold">Drop a recording here, or click to choose one</span>
+                    <span className="text-sm text-pencil">MP4, MOV, WebM, M4A or MP3</span>
+                  </>
+                )}
+              </label>
+            ) : (
+              <div className="mt-4">
+                <input
+                  type="url"
+                  inputMode="url"
+                  placeholder="https://drive.google.com/file/d/…"
+                  aria-label="Link to recording"
+                  value={link}
+                  onChange={(e) => setLink(e.target.value)}
+                  className="block w-full border-2 border-ink/25 bg-white px-3 py-2 hover:border-ink/50 focus:border-ink"
+                />
+                <p className="mt-2 text-sm text-pencil">
+                  A direct https link to a video or audio file, or a Google Drive file shared with &ldquo;Anyone with the link&rdquo;.
+                </p>
+              </div>
+            )}
+          </fieldset>
+
+          <div className="relative">
+            <Margin tone="pencil">usually 2 to 10 minutes</Margin>
+            <button
+              type="button"
+              onClick={submit}
+              disabled={busy || server.state !== "ready"}
+              className="border-2 border-ink bg-ink px-7 py-3 font-bold text-paper hover:bg-paper hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Assess this class
+            </button>
+            <p className="mt-3 text-sm text-pencil">The recording is deleted from the server as soon as the assessment ends.</p>
+          </div>
+        </section>
+
+        <section aria-live="polite" className="mt-14 empty:hidden">
+          {(run.state === "uploading" || run.state === "processing") && <Steps run={run} steps={steps} />}
+          {run.state === "error" && (
+            <div role="alert" className="max-w-[60ch] border-l-4 border-redpen pl-4">
+              <p className="font-bold text-redpen">{run.message}</p>
+              {run.lost && (
+                <button type="button" onClick={submit} className="mt-3 border-2 border-ink px-4 py-1.5 font-bold hover:bg-highlight">
+                  Submit again
+                </button>
+              )}
             </div>
           )}
-          <p className="mt-3 text-sm text-pencil">
-            {limits
-              ? `Up to ${limits.maxUploadMb} MB and ${limits.maxDurationMin} minutes. The file is deleted as soon as the assessment ends.`
-              : "The file is deleted as soon as the assessment ends."}
-          </p>
-        </fieldset>
+          {run.state === "done" && <ReportView report={run.report} />}
+        </section>
+      </main>
 
-        <button
-          type="button"
-          onClick={submit}
-          disabled={busy || server.state !== "ready"}
-          className="mt-8 border-2 border-ink bg-ink px-6 py-2.5 font-bold text-paper hover:bg-paper hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          Assess this class
-        </button>
-      </section>
-
-      <section aria-live="polite" className="mt-12">
-        <Progress run={run} onRetry={submit} />
-        {run.state === "done" && <ReportView report={run.report} />}
-      </section>
-    </main>
+      <aside className="border-t-2 border-rule px-5 py-10 sm:px-8 lg:border-t-0 lg:px-8 lg:pt-16">
+        <div className="lg:sticky lg:top-10 lg:max-w-xs">
+          <h2 className="font-bold">What it checks</h2>
+          <dl className="mt-4 space-y-4 text-[0.95rem]">
+            <div>
+              <dt className="font-bold">What is said</dt>
+              <dd className="text-pencil">Open questions, checks for understanding, praise, correction, recap, and how often children speak.</dd>
+            </div>
+            <div>
+              <dt className="font-bold">How it sounds</dt>
+              <dd className="text-pencil">Speech against background noise, and distortion. Volume and accent are ignored.</dd>
+            </div>
+            <div>
+              <dt className="font-bold">What is on screen</dt>
+              <dd className="text-pencil">Slides, whiteboard and worksheets, and black or frozen video.</dd>
+            </div>
+          </dl>
+          <p className="mt-6 text-[0.95rem] text-pencil">Every mark in the report points to a timestamp, a quote or a measured value.</p>
+        </div>
+      </aside>
+    </div>
   );
 }
 
@@ -224,42 +280,56 @@ function ServerNote({ server }: { server: Server }) {
   );
 }
 
-function Progress({ run, onRetry }: { run: Run; onRetry: () => void }) {
-  if (run.state === "uploading")
-    return (
-      <Bar label={`Uploading: ${Math.round(run.fraction * 100)}%`} fraction={run.fraction} note="Keep this tab open until the upload finishes." />
-    );
-  if (run.state === "processing") {
-    const job = run.job;
-    const label = job ? STAGE_TEXT[job.stage] ?? job.stage : "Starting";
-    const note = job?.waitSec ? `Waiting ${Math.ceil(job.waitSec)} s for the transcription service's rate limit.` : job?.message;
-    return <Bar label={label} fraction={job?.progress ?? null} note={note} />;
-  }
-  if (run.state === "error")
-    return (
-      <div role="alert" className="max-w-[62ch] border-l-4 border-redpen pl-4">
-        <p className="font-bold text-redpen">{run.message}</p>
-        {run.lost && (
-          <button type="button" onClick={onRetry} className="mt-3 border-2 border-ink px-4 py-1.5 font-bold hover:bg-highlight">
-            Submit again
-          </button>
-        )}
-      </div>
-    );
-  return null;
-}
+/** The pipeline as a checklist: done steps get a tick, the current step shows progress. */
+function Steps({ run, steps }: { run: Extract<Run, { state: "uploading" | "processing" }>; steps: typeof STEPS }) {
+  const job = run.state === "processing" ? run.job : null;
+  const current = run.state === "uploading" ? "receiving" : (job?.stage ?? steps[0]!.stage);
+  const at = Math.max(0, steps.findIndex((s) => s.stage === current));
+  const fraction = run.state === "uploading" ? run.fraction : (job?.progress ?? null);
+  const note =
+    run.state === "uploading"
+      ? `${Math.round(run.fraction * 100)}% sent. Keep this tab open until the upload finishes.`
+      : job?.waitSec
+        ? `Waiting ${Math.ceil(job.waitSec)} s for the AI service's rate limit.`
+        : job?.message;
 
-function Bar({ label, fraction, note }: { label: string; fraction: number | null; note?: string }) {
   return (
-    <div className="max-w-[62ch]">
-      <p className="font-bold">{label}</p>
-      <div className="mt-2 h-2 w-full overflow-hidden bg-rule" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={fraction === null ? undefined : Math.round(fraction * 100)}>
-        <div
-          className={`h-full bg-ink ${fraction === null ? "w-1/3 animate-pulse" : "transition-[width] duration-500"}`}
-          style={fraction === null ? undefined : { width: `${Math.max(2, fraction * 100)}%` }}
-        />
-      </div>
-      {note && <p className="mt-2 text-sm text-pencil">{note}</p>}
-    </div>
+    <ol className="max-w-[60ch] space-y-2 pl-8" aria-label="Progress">
+      {steps.map((s, i) => {
+        const done = i < at;
+        const active = i === at;
+        return (
+          <li key={s.stage} className="relative">
+            {done && (
+              <span aria-hidden className="font-hand absolute -left-8 top-0 text-xl leading-none text-tick">
+                ✓
+              </span>
+            )}
+            <span className={active ? "font-bold" : done ? "" : "text-pencil/70"}>
+              {s.text}
+              {done && <span className="sr-only"> (done)</span>}
+            </span>
+            {active && (
+              <div className="mt-2">
+                <div
+                  className="h-1.5 w-full overflow-hidden bg-rule"
+                  role="progressbar"
+                  aria-label={s.text}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={fraction === null ? undefined : Math.round(fraction * 100)}
+                >
+                  <div
+                    className={`h-full bg-ink ${fraction === null ? "w-1/4 animate-pulse" : "transition-[width] duration-500"}`}
+                    style={fraction === null ? undefined : { width: `${Math.max(2, fraction * 100)}%` }}
+                  />
+                </div>
+                {note && <p className="mt-1.5 text-sm text-pencil">{note}</p>}
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ol>
   );
 }

@@ -1,4 +1,7 @@
+"use client";
+
 import type { Improvement, Observation, Report } from "@/lib/schemas";
+import { Margin } from "./Margin";
 
 const fmt = (sec: number) => {
   const s = Math.round(sec);
@@ -18,45 +21,49 @@ function download(report: Report) {
   URL.revokeObjectURL(url);
 }
 
+const CONFIDENCE = { low: "Low confidence", medium: "Medium confidence", high: "High confidence" } as const;
+
 export function ReportView({ report }: { report: Report }) {
   const v = report.verdict;
   return (
-    <article className="ruled max-w-[68ch] pb-6" aria-labelledby="report-heading">
-      <h2 id="report-heading" className="sr-only">
-        Assessment
-      </h2>
-
-      <div className="flex flex-wrap items-end gap-x-8 gap-y-4">
+    <article aria-label="Assessment" className="max-w-[62ch]">
+      <div className="relative">
+        {v.kind === "label" && <Margin>{v.score} out of 100</Margin>}
         <Stamp text={v.kind === "label" ? v.label : "Cannot assess"} />
-        {v.kind === "label" && (
-          <p className="pb-3 text-pencil">
-            <span className="text-2xl font-bold text-ink">{v.score}</span> / 100
-          </p>
-        )}
       </div>
 
       {v.kind === "cannot_assess" ? (
-        <p className="mt-4 font-bold">{v.reason}</p>
+        <p className="mt-5 text-lg font-bold">{v.reason}</p>
       ) : (
         <>
-          <p className="mt-4">
-            <span className="font-bold">Confidence: {report.confidence.level}.</span>{" "}
+          <p className="mt-5">
+            <span className="font-bold">{CONFIDENCE[report.confidence.level]}.</span>{" "}
             <span className="text-pencil">{report.confidence.reasons.join(" ")}</span>
           </p>
 
+          {report.strengths.length > 0 && (
+            <Section title="What went well">
+              <Marks items={report.strengths} tone="tick" />
+            </Section>
+          )}
+          {report.improvements.length > 0 && (
+            <Section title="What to improve">
+              <Marks items={report.improvements} tone="redpen" />
+            </Section>
+          )}
+
           <Section title="How the score was built">
-            <ul className="space-y-3">
+            <ul className="space-y-4">
               {report.dimensions.map((d) => (
-                <li key={d.key}>
+                <li key={d.key} className="relative">
+                  <Margin tone={d.score === null ? "pencil" : "redpen"}>{d.score === null ? "not marked" : `${d.score}`}</Margin>
                   <div className="flex items-baseline justify-between gap-4">
                     <span className={d.score === null ? "text-pencil" : "font-bold"}>{d.label}</span>
-                    <span className="shrink-0 text-sm text-pencil">
-                      {d.score === null ? "not measured" : `${d.score} / 100, weight ${Math.round(d.appliedWeight * 100)}%`}
-                    </span>
+                    {d.score !== null && <span className="shrink-0 text-sm text-pencil">counts {Math.round(d.appliedWeight * 100)}%</span>}
                   </div>
                   {d.score !== null ? (
-                    <div className="mt-1 h-1.5 bg-rule">
-                      <div className="h-full bg-ink" style={{ width: `${d.score}%` }} />
+                    <div className="mt-1.5 h-1.5 bg-rule">
+                      <div className="h-full bg-ink" style={{ width: `${Math.max(1, d.score)}%` }} />
                     </div>
                   ) : (
                     <p className="text-sm text-pencil">{d.missingReason}</p>
@@ -66,23 +73,13 @@ export function ReportView({ report }: { report: Report }) {
             </ul>
           </Section>
 
-          {report.strengths.length > 0 && (
-            <Section title="What went well">
-              <Observations items={report.strengths} tone="tick" />
-            </Section>
-          )}
-          {report.improvements.length > 0 && (
-            <Section title="What to improve">
-              <Observations items={report.improvements} tone="redpen" />
-            </Section>
-          )}
           {report.timeline.length > 0 && (
             <Section title="Key moments">
-              <ol className="space-y-1">
+              <ol className="space-y-2">
                 {report.timeline.map((t, i) => (
-                  <li key={i} className="grid grid-cols-[5rem_1fr] gap-3">
-                    <span className="font-hand text-redpen">{fmt(t.atSec)}</span>
-                    <span>{t.text}</span>
+                  <li key={i} className="relative">
+                    <Margin>{fmt(t.atSec)}</Margin>
+                    {t.text}
                   </li>
                 ))}
               </ol>
@@ -108,13 +105,13 @@ export function ReportView({ report }: { report: Report }) {
 
       {report.coverage.length > 0 && (
         <Section title="What was examined">
-          <ul className="space-y-1">
+          <ul className="space-y-2">
             {report.coverage.map((c) => (
-              <li key={c.signal}>
-                <span className="font-bold">{c.signal}</span>{" "}
-                <span className="text-pencil">
-                  ({c.status === "measured" ? "measured" : c.status === "partial" ? "partly measured" : "not assessed"}): {c.note}
-                </span>
+              <li key={c.signal} className="relative">
+                <Margin tone={c.status === "measured" ? "tick" : "pencil"}>
+                  {c.status === "measured" ? "✓ examined" : c.status === "partial" ? "partly" : "not examined"}
+                </Margin>
+                <span className="font-bold">{c.signal}.</span> <span className="text-pencil">{c.note}</span>
               </li>
             ))}
           </ul>
@@ -131,7 +128,7 @@ export function ReportView({ report }: { report: Report }) {
         </Section>
       )}
 
-      <p className="mt-8 text-sm text-pencil">
+      <p className="mt-10 text-sm text-pencil">
         {fmt(report.media.durationSec)} of {report.media.hasVideo ? "video" : "audio"}. Rubric {report.rubricVersion}
         {report.calibrated ? "" : ", not yet calibrated"}.
       </p>
@@ -144,7 +141,7 @@ export function ReportView({ report }: { report: Report }) {
 
 function Stamp({ text }: { text: string }) {
   return (
-    <div className="relative inline-block px-7 py-3">
+    <div className="relative -ml-3 inline-block px-8 py-4">
       <svg aria-hidden viewBox="0 0 220 90" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
         <path
           className="stamp-circle"
@@ -155,36 +152,43 @@ function Stamp({ text }: { text: string }) {
           strokeLinecap="round"
         />
       </svg>
-      <p className="relative font-hand text-4xl font-bold text-redpen sm:text-5xl">{text}</p>
+      <p className="font-hand relative text-5xl font-bold text-redpen sm:text-6xl">{text}</p>
     </div>
   );
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="mt-10">
-      <h3 className="mb-3 text-xl font-bold">{title}</h3>
+    <section className="mt-12">
+      <h3 className="mb-4 text-xl font-bold">{title}</h3>
       {children}
     </section>
   );
 }
 
-function Observations({ items, tone }: { items: (Observation | Improvement)[]; tone: "tick" | "redpen" }) {
+const TIME = /^(\d+:\d{2}(?::\d{2})?)\s+/;
+
+/** One marked observation: timestamp in the margin, quote or value under the statement. */
+function Marks({ items, tone }: { items: (Observation | Improvement)[]; tone: "tick" | "redpen" }) {
   return (
-    <ul className="space-y-4">
-      {items.map((o, i) => (
-        <li key={i} className="grid gap-x-4 sm:grid-cols-[8rem_1fr]">
-          <span className={`font-hand ${tone === "tick" ? "text-tick" : "text-redpen"}`}>
-            {o.atSec !== undefined ? `${fmt(o.atSec)} ` : ""}
-            {o.measure}
-          </span>
-          <div>
+    <ul className="space-y-6">
+      {items.map((o, i) => {
+        const hasTime = o.atSec !== undefined && TIME.test(o.measure);
+        const detail = hasTime ? o.measure.replace(TIME, "") : o.measure;
+        return (
+          <li key={i} className="relative">
+            <Margin tone={tone}>{hasTime ? fmt(o.atSec!) : tone === "tick" ? "✓" : "✗"}</Margin>
             <p className="font-bold">{o.text}</p>
-            <p className="text-pencil">{o.why}</p>
-            {"action" in o && <p className="mt-1">Try: {o.action}</p>}
-          </div>
-        </li>
-      ))}
+            <p className={`mt-1 border-l-2 pl-3 ${tone === "tick" ? "border-tick/50" : "border-redpen/50"}`}>{detail}</p>
+            <p className="mt-1 text-pencil">{o.why}</p>
+            {"action" in o && (
+              <p className="mt-2">
+                <span className="font-bold">Try this:</span> {o.action}
+              </p>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }
