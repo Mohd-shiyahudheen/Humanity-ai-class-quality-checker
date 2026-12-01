@@ -18,7 +18,8 @@ const SECRET = [
   [/AKIA[0-9A-Z]{16}/, "AWS access key"],
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, "private key"],
   [/rnd_[A-Za-z0-9]{20,}/, "Render API key"],
-  [/GROQ_API_KEY\s*=\s*["']?[^\s"'#]{4,}/, "secret value assigned in a file"],
+  // Placeholders such as gsk_... or gsk_your_key_here are allowed; anything else assigned is not.
+  [/GROQ_API_KEY\s*=\s*["']?(?!gsk_\.\.\.|gsk_your|<)[^\s"'#`]{4,}/, "secret value assigned in a file"],
 ];
 
 const problems = [];
