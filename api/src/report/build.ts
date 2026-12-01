@@ -65,6 +65,7 @@ export function buildReport(ev: Evidence, cfg: Config): Report {
   const rubricGap = ev.gaps.rubric ?? ev.gaps.transcript ?? "Transcript not available.";
 
   // ---- Rubric criteria become strengths or improvements, each anchored to a verified quote.
+  const quoteMoments = new Map<string, { atSec: number; labels: string[]; quote: string }>();
   if (rubric) {
     for (const k of Object.keys(CRITERIA) as Criterion[]) {
       const c = rubric.criteria[k];
@@ -74,15 +75,21 @@ export function buildReport(ev: Evidence, cfg: Config): Report {
       const measure = `${ts(e.atSec)} ${quote(e.quote)} (scored ${c.score.toFixed(1)} of 5)`;
       if (c.score >= 3.75) strengths.push({ text, measure, why: CRITERIA[k].why, atSec: e.atSec, rank: c.score });
       else if (c.score <= 2.5) improvements.push({ text, measure, why: CRITERIA[k].why, atSec: e.atSec, action: CRITERIA[k].action, rank: 5 - c.score });
-      timeline.push({ atSec: e.atSec, text: `${CRITERIA[k].label}: ${quote(e.quote)}` });
+      const key = `${Math.round(e.atSec)}|${e.quote}`;
+      const moment = quoteMoments.get(key) ?? { atSec: e.atSec, labels: [], quote: e.quote };
+      moment.labels.push(CRITERIA[k].label);
+      quoteMoments.set(key, moment);
     }
+    // One timeline line per quote, even when it is evidence for several criteria.
+    for (const m of quoteMoments.values()) timeline.push({ atSec: m.atSec, text: `${m.labels.join(", ")}: ${quote(m.quote)}` });
   }
 
   // ---- Participation and interaction: measured turn-taking plus the rubric's judgement.
   if (talk || rubric) {
     let measured: number | null = null;
     const evidence: Observation[] = [];
-    if (talk) {
+    // Rates per 10 minutes are unstable on short recordings: measure turn-taking only from 5 minutes of transcript.
+    if (talk && transcript && transcript.coveredSec >= 300) {
       const turns = clamp01(talk.studentTurnsPer10Min / 8);
       const share = talk.studentShare < 0.15 ? talk.studentShare / 0.15 : 1;
       measured = Math.round(100 * (0.6 * turns + 0.4 * share));
@@ -90,21 +97,21 @@ export function buildReport(ev: Evidence, cfg: Config): Report {
         { text: "Student speaking turns (estimated)", measure: `${talk.studentTurns} turns, ${talk.studentTurnsPer10Min.toFixed(1)} per 10 min`, why: "Each turn is a moment a child is actively thinking aloud." },
         { text: "Share of speech by students (estimated)", measure: pct(talk.studentShare), why: "Children who mostly listen learn less than children who talk and do." },
       );
-      if (talk.studentTurnsPer10Min >= 6)
+      if (talk.studentTurnsPer10Min >= 6 && talk.studentTurns >= 5)
         strengths.push({ text: "Children get to speak often", measure: `${talk.studentTurns} student turns, ${talk.studentTurnsPer10Min.toFixed(1)} per 10 min`, why: "Frequent turns keep every child engaged and let the teacher hear their thinking.", rank: 4 });
       else if (talk.studentTurnsPer10Min < 2.5)
         improvements.push({ text: "Children rarely speak", measure: `${talk.studentTurns} student turns, ${talk.studentTurnsPer10Min.toFixed(1)} per 10 min`, why: "When children only listen, attention drops quickly, especially online.", action: CRITERIA.student_participation.action, rank: 3 });
-      if (talk.longestTeacherRunSec >= 360) {
-        improvements.push({
-          text: "Long stretch of uninterrupted teacher talk",
-          measure: `${mins(talk.longestTeacherRunSec)} from ${ts(talk.longestTeacherRunAt)}`,
-          why: "Young children's attention fades after a few minutes of listening.",
-          action: "Break explanations every 3 to 4 minutes with a question or a quick task for the children.",
-          atSec: talk.longestTeacherRunAt,
-          rank: 2 + talk.longestTeacherRunSec / 600,
-        });
-        timeline.push({ atSec: talk.longestTeacherRunAt, text: `Teacher talks without a student turn for ${mins(talk.longestTeacherRunSec)}` });
-      }
+    }
+    if (talk && talk.longestTeacherRunSec >= 360) {
+      improvements.push({
+        text: "Long stretch of uninterrupted teacher talk",
+        measure: `${mins(talk.longestTeacherRunSec)} from ${ts(talk.longestTeacherRunAt)}`,
+        why: "Young children's attention fades after a few minutes of listening.",
+        action: "Break explanations every 3 to 4 minutes with a question or a quick task for the children.",
+        atSec: talk.longestTeacherRunAt,
+        rank: 2 + talk.longestTeacherRunSec / 600,
+      });
+      timeline.push({ atSec: talk.longestTeacherRunAt, text: `Teacher talks without a student turn for ${mins(talk.longestTeacherRunSec)}` });
     }
     dims.participation = { score: mean([measured, critScore("student_participation")]), evidence: [...evidence, ...critEvidence("student_participation")] };
   } else dims.participation = { score: null, evidence: [], missingReason: rubricGap };
@@ -161,7 +168,11 @@ export function buildReport(ev: Evidence, cfg: Config): Report {
     for (const t of screen.bigChanges.slice(0, 4)) timeline.push({ atSec: t, text: "Screen content changes (new slide, page or scene)" });
     notScored.push(
       { name: "Screen changes between samples", value: `${pct(screen.bigChangeShare)} of ${screen.samples - 1} intervals (every ${Math.round(screen.intervalSec)} s)`, why: "Shows pacing of visual material, but a webcam-only class also changes, so it is not scored." },
-      { name: "Unchanged picture between samples", value: `${pct(screen.frozenShare)}; longest ${mins(screen.longestStillSec)} from ${ts(screen.longestStillAt)}`, why: "A still slide while discussing it is normal, so this is not penalised." },
+      {
+        name: "Unchanged picture between samples",
+        value: screen.longestStillSec > 0 ? `${pct(screen.frozenShare)}; longest ${mins(screen.longestStillSec)} from ${ts(screen.longestStillAt)}` : "none",
+        why: "A still slide while discussing it is normal, so this is not penalised.",
+      },
     );
   }
   if (talk && transcript) {
@@ -228,7 +239,8 @@ export function buildReport(ev: Evidence, cfg: Config): Report {
       const k = `${Math.round(t.atSec)}|${t.text}`;
       return seen.has(k) ? false : (seen.add(k), true);
     })
-    .slice(0, 14);
+    .slice(0, 14)
+    .map((t) => ({ ...t, atSec: Math.round(t.atSec) }));
 
   return {
     verdict: { kind: "label", label: scored.label, score: scored.score },

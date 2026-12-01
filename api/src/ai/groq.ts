@@ -122,6 +122,7 @@ export class GroqClient {
       body: JSON.stringify({
         model: opts.model,
         temperature: 0,
+        seed: 7, // with temperature 0, a fixed seed reduces run-to-run variation
         max_completion_tokens: opts.maxTokens,
         ...(opts.model.startsWith("openai/gpt-oss") ? { reasoning_effort: "low" } : {}),
         response_format: {

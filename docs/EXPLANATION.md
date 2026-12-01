@@ -8,8 +8,8 @@
 
 Deterministic code, not the model, combines six weighted dimensions into a score and band. Missing signals are reweighted, named and lower the confidence.
 
-**What worked.** On synthetic classes the screen and pause measurements differed between a scripted good lesson and a poor one. A copy 12 dB quieter got an identical score. Repeat runs were identical. Unusable inputs returned "Cannot assess". A 60-minute file completed in 166 s at 239 MiB peak, within Render's free limits.
+**What worked.** On scripted synthetic lessons, the good one scored Good (70–73 over three runs) and the poor one Poor (9). The verifier discarded quotes the model invented. A copy 12 dB quieter scored identically. Unusable inputs returned "Cannot assess". A 60-minute file's local processing fit Render's free limits.
 
-**What failed.** Sound alone rated the poor synthetic class "Excellent" because its audio was clean. Sound therefore carries only 10% of the score. Raw screen-change counts also mislead, since webcams move constantly, so they are report-only.
+**What failed.** Sound alone rated the poor lesson "Excellent", so sound carries only 10%. A misattributed teacher line created a false "children speak often" strength. The transcript hid silences, so the time-on-task score was too generous. Without a fixed seed, repeat runs flipped Good to Average.
 
 **Limitations.** Speaker roles are inferred from text, not voices. Children's speech is often misrecognised. Band thresholds are uncalibrated until the sample recordings are run. Free-tier rate limits can slow long classes. Accent, language, resolution and class length are deliberately ignored.
