@@ -1,33 +1,54 @@
 @import "tailwindcss";
 
-/* Exercise-book page: cool white paper, navy ink, red-pen marking in the margin. */
+/*
+ * An analysis tool built around the class recording. Neutral mist and ink carry the page;
+ * the four band colours appear only where a grade or a moment in the class is shown.
+ */
 @theme {
-  --color-paper: #fbfcfe;
-  --color-rule: #dce6f2;
-  --color-ink: #1b2a4a;
-  --color-pencil: #56606f;
-  --color-redpen: #b8322a;
-  --color-tick: #2f7d4f;
-  --color-highlight: #fff1a8;
+  --color-mist: #f3f5f9;
+  --color-panel: #ffffff;
+  --color-line: #dde3ec;
+  --color-ink: #14203b;
+  --color-muted: #5a6478;
+  --color-poor: #c8412e;
+  --color-average: #b7791f;
+  --color-good: #2f8f5b;
+  --color-excellent: #2a62d4;
+  --color-quiet: #9aa5b8;
   --font-sans: var(--font-atkinson), ui-sans-serif, system-ui, sans-serif;
-  --font-hand: var(--font-kalam), "Comic Sans MS", cursive;
 }
 
 html {
-  background: var(--color-paper);
+  background: var(--color-mist);
   color: var(--color-ink);
 }
 
 body {
   font-family: var(--font-sans);
-  font-size: 1.0625rem;
-  line-height: 1.6;
+  font-size: 1rem;
+  line-height: 1.55;
   font-variant-numeric: tabular-nums;
 }
 
 :focus-visible {
-  outline: 3px solid var(--color-ink);
+  outline: 3px solid var(--color-excellent);
   outline-offset: 2px;
+}
+
+/* Quiet stretches on the class timeline. */
+.hatch {
+  background-image: repeating-linear-gradient(135deg, var(--color-quiet) 0 2px, transparent 2px 6px);
+}
+
+summary {
+  cursor: pointer;
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+details[open] .chevron {
+  transform: rotate(90deg);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -39,16 +60,13 @@ body {
   }
 }
 
-/* The one orchestrated moment: the red-pen circle is drawn around the grade. */
-@keyframes draw-circle {
+/* The one orchestrated moment: the score marker slides along the grade scale. */
+@keyframes slide-in {
   from {
-    stroke-dashoffset: 600;
-  }
-  to {
-    stroke-dashoffset: 0;
+    left: 0%;
+    opacity: 0;
   }
 }
-.stamp-circle {
-  stroke-dasharray: 600;
-  animation: draw-circle 0.9s ease-out 0.2s both;
+.scale-marker {
+  animation: slide-in 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }

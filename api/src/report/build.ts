@@ -21,7 +21,7 @@ export interface Evidence {
   gaps: Partial<Record<"transcript" | "roles" | "screen" | "vision" | "rubric", string>>;
 }
 
-const meta = (cfg: Config) => ({ rubricVersion: cfg.rubric.version, calibrated: cfg.rubric.calibrated, generatedAt: new Date().toISOString() });
+const meta = (cfg: Config) => ({ bands: cfg.rubric.bands, rubricVersion: cfg.rubric.version, calibrated: cfg.rubric.calibrated, generatedAt: new Date().toISOString() });
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const to100 = (s: number) => Math.round(((s - 1) / 4) * 100);
 const mean = (xs: (number | null | undefined)[]) => {
@@ -65,7 +65,7 @@ export function buildReport(ev: Evidence, cfg: Config): Report {
   const rubricGap = ev.gaps.rubric ?? ev.gaps.transcript ?? "Transcript not available.";
 
   // ---- Rubric criteria become strengths or improvements, each anchored to a verified quote.
-  const quoteMoments = new Map<string, { atSec: number; labels: string[]; quote: string }>();
+  const quoteMoments = new Map<string, { atSec: number; labels: string[]; quote: string; scores: number[] }>();
   if (rubric) {
     for (const k of Object.keys(CRITERIA) as Criterion[]) {
       const c = rubric.criteria[k];
@@ -76,12 +76,17 @@ export function buildReport(ev: Evidence, cfg: Config): Report {
       if (c.score >= 3.75) strengths.push({ text, measure, why: CRITERIA[k].why, atSec: e.atSec, rank: c.score });
       else if (c.score <= 2.5) improvements.push({ text, measure, why: CRITERIA[k].why, atSec: e.atSec, action: CRITERIA[k].action, rank: 5 - c.score });
       const key = `${Math.round(e.atSec)}|${e.quote}`;
-      const moment = quoteMoments.get(key) ?? { atSec: e.atSec, labels: [], quote: e.quote };
+      const moment = quoteMoments.get(key) ?? { atSec: e.atSec, labels: [], quote: e.quote, scores: [] };
       moment.labels.push(CRITERIA[k].label);
+      moment.scores.push(c.score);
       quoteMoments.set(key, moment);
     }
     // One timeline line per quote, even when it is evidence for several criteria.
-    for (const m of quoteMoments.values()) timeline.push({ atSec: m.atSec, text: `${m.labels.join(", ")}: ${quote(m.quote)}` });
+    for (const m of quoteMoments.values()) {
+      const avg = m.scores.reduce((a, b) => a + b, 0) / m.scores.length;
+      const kind = avg >= 3.75 ? "strength" : avg <= 2.5 ? "concern" : "neutral";
+      timeline.push({ atSec: m.atSec, kind, text: `${m.labels.join(", ")}: ${quote(m.quote)}` });
+    }
   }
 
   // ---- Participation and interaction: measured turn-taking plus the rubric's judgement.
@@ -111,7 +116,7 @@ export function buildReport(ev: Evidence, cfg: Config): Report {
         atSec: talk.longestTeacherRunAt,
         rank: 2 + talk.longestTeacherRunSec / 600,
       });
-      timeline.push({ atSec: talk.longestTeacherRunAt, text: `Teacher talks without a student turn for ${mins(talk.longestTeacherRunSec)}` });
+      timeline.push({ atSec: talk.longestTeacherRunAt, kind: "concern", durationSec: talk.longestTeacherRunSec, text: `Teacher talks without a student turn for ${mins(talk.longestTeacherRunSec)}` });
     }
     dims.participation = { score: mean([measured, critScore("student_participation")]), evidence: [...evidence, ...critEvidence("student_participation")] };
   } else dims.participation = { score: null, evidence: [], missingReason: rubricGap };
@@ -154,7 +159,7 @@ export function buildReport(ev: Evidence, cfg: Config): Report {
       improvements.push({ text: "Speech sits close to the background noise", measure: `signal-to-noise ${db(sound.snrDb)}`, why: "Low audibility makes children miss instructions and tire sooner.", action: "Use a headset microphone and ask students to mute when not speaking.", rank: 2 });
     if (sound.clippedShare > 0.01)
       improvements.push({ text: "Audio distorts at peaks", measure: `${pct(sound.clippedShare)} of seconds clip`, why: "Distortion blurs words, which hurts comprehension for young listeners.", action: "Lower the microphone input gain until peaks stop hitting the limit.", rank: 1.5 });
-    for (const g of [...sound.longGaps].sort((a, b) => b.durationSec - a.durationSec).slice(0, 3)) timeline.push({ atSec: g.startSec, text: `Quiet for ${Math.round(g.durationSec)} s` });
+    for (const g of [...sound.longGaps].sort((a, b) => b.durationSec - a.durationSec).slice(0, 6)) timeline.push({ atSec: g.startSec, kind: "quiet", durationSec: g.durationSec, text: `Quiet for ${Math.round(g.durationSec)} s` });
     notScored.push(
       { name: "Sound activity", value: pct(sound.activeShare), why: "Counts speech, music and noise alike, so it is not a measure of teaching on its own." },
       { name: `Quiet stretches of ${cfg.rubric.sound.longGapSec} s or more`, value: `${sound.longGaps.length} (${pct(sound.longGapShare)} of the class)`, why: "Quiet can mean children are working on a task, so it is not penalised." },
@@ -165,7 +170,7 @@ export function buildReport(ev: Evidence, cfg: Config): Report {
   if (screen) {
     if (screen.blackShare > 0.2)
       improvements.push({ text: "Screen is black for much of the class", measure: `${pct(screen.blackShare)} of sampled frames`, why: "Children lose the visual thread of the lesson.", action: "Keep the camera or a shared screen on throughout, and check sharing before class.", rank: 2.5 });
-    for (const t of screen.bigChanges.slice(0, 4)) timeline.push({ atSec: t, text: "Screen content changes (new slide, page or scene)" });
+    for (const t of screen.bigChanges.slice(0, 12)) timeline.push({ atSec: t, kind: "screen", text: "Screen content changes (new slide, page or scene)" });
     notScored.push(
       { name: "Screen changes between samples", value: `${pct(screen.bigChangeShare)} of ${screen.samples - 1} intervals (every ${Math.round(screen.intervalSec)} s)`, why: "Shows pacing of visual material, but a webcam-only class also changes, so it is not scored." },
       {
@@ -199,6 +204,9 @@ export function buildReport(ev: Evidence, cfg: Config): Report {
     level = 0;
     reasons.push(`Only ${pct(scored.weightCoverage)} of the rubric weight could be measured.`);
   } else if (scored.weightCoverage < 0.85) down(`${pct(scored.weightCoverage)} of the rubric weight was measured; missing parts are listed below.`);
+  // A step that was meant to run but failed changes the weighting, so the label is less certain.
+  const failed = Object.values(ev.gaps).filter((g): g is string => Boolean(g?.includes("failed")));
+  if (failed.length) down(`Part of the analysis failed and was left out of the score: ${failed.join(" ")}`);
   if (transcript && transcript.recognitionConf < 0.55) down(`Speech recognition confidence is low (${pct(transcript.recognitionConf)}), so quotes and roles may be wrong.`);
   if (transcript?.stoppedReason || (rubric && rubric.windowsScored < rubric.windowsTotal)) down("Only part of the class was transcribed or scored; see coverage.");
   if (talk && talk.unclearShare > 0.3) down(`The speaker could not be identified for ${pct(talk.unclearShare)} of speech.`);
@@ -226,6 +234,7 @@ export function buildReport(ev: Evidence, cfg: Config): Report {
   const limitations = [
     "Speaker roles come from the transcript text, not from voices, so student and teacher talk shares are estimates.",
     "Speech recognition is less accurate for children's voices and overlapping speech; quiet children may be missed.",
+    "The AI rubric can score a criterion one step differently on a repeat run, so scores near a band boundary may change band.",
     ...(cfg.rubric.calibrated ? [] : ["Weights and band thresholds are set from teaching research and synthetic tests, not yet tuned on labelled classes."]),
     ...(vision ? [`Only ${vision.length} frames were shown to the vision model, so brief visual moments can be missed.`] : []),
     "Accent, language, video resolution, loudness and class length are deliberately not scored.",
@@ -239,7 +248,7 @@ export function buildReport(ev: Evidence, cfg: Config): Report {
       const k = `${Math.round(t.atSec)}|${t.text}`;
       return seen.has(k) ? false : (seen.add(k), true);
     })
-    .slice(0, 14)
+    .slice(0, 40)
     .map((t) => ({ ...t, atSec: Math.round(t.atSec) }));
 
   return {

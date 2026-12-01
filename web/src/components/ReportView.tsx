@@ -1,15 +1,10 @@
 "use client";
 
+import { useState } from "react";
+import { BAND_COLOR, fmt } from "@/lib/format";
 import type { Improvement, Observation, Report } from "@/lib/schemas";
-import { Margin } from "./Margin";
-
-const fmt = (sec: number) => {
-  const s = Math.round(sec);
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const r = String(s % 60).padStart(2, "0");
-  return h ? `${h}:${String(m).padStart(2, "0")}:${r}` : `${m}:${r}`;
-};
+import { ClassTimeline } from "./ClassTimeline";
+import { VerdictScale } from "./VerdictScale";
 
 function download(report: Report) {
   const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
@@ -22,167 +17,205 @@ function download(report: Report) {
 }
 
 const CONFIDENCE = { low: "Low confidence", medium: "Medium confidence", high: "High confidence" } as const;
+const TIME = /^(\d+:\d{2}(?::\d{2})?)\s+/;
 
 export function ReportView({ report }: { report: Report }) {
+  const [selected, setSelected] = useState<number | null>(null);
   const v = report.verdict;
+  const select = (sec: number) => {
+    setSelected(sec);
+    document.getElementById("class-timeline")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+
+  if (v.kind === "cannot_assess")
+    return (
+      <article aria-label="Assessment" className="max-w-2xl">
+        <h2 className="text-4xl font-extrabold tracking-tight">Cannot assess</h2>
+        <p className="mt-3 text-lg">{v.reason}</p>
+        <p className="mt-2 text-muted">Check the file plays with sound and is at least a minute long, then submit it again.</p>
+      </article>
+    );
+
   return (
-    <article aria-label="Assessment" className="max-w-[62ch]">
-      <div className="relative">
-        {v.kind === "label" && <Margin>{v.score} out of 100</Margin>}
-        <Stamp text={v.kind === "label" ? v.label : "Cannot assess"} />
+    <article aria-label="Assessment" className="space-y-12">
+      <header>
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <h2 className="text-5xl font-extrabold tracking-tight" style={{ color: BAND_COLOR[v.label] }}>
+            {v.label}
+          </h2>
+          <p className="text-lg text-muted">
+            <span className="font-bold text-ink">{v.score}</span> out of 100
+          </p>
+        </div>
+        <div className="mt-5 max-w-xl">
+          <VerdictScale score={v.score} label={v.label} bands={report.bands} />
+        </div>
+        <p className="mt-5 max-w-[68ch] text-[0.95rem]">
+          <span className="font-bold">{CONFIDENCE[report.confidence.level]}.</span>{" "}
+          <span className="text-muted">{report.confidence.reasons.join(" ")}</span>
+        </p>
+      </header>
+
+      <section id="class-timeline" aria-labelledby="tl-h">
+        <h3 id="tl-h" className="mb-3 text-lg font-bold">
+          The class, minute by minute
+        </h3>
+        <ClassTimeline report={report} selected={selected} onSelect={setSelected} />
+      </section>
+
+      <div className="grid gap-12 lg:grid-cols-2 lg:gap-10">
+        <section aria-labelledby="well-h">
+          <h3 id="well-h" className="mb-4 text-lg font-bold">
+            What went well
+          </h3>
+          {report.strengths.length ? <Marks items={report.strengths} tone="good" onSelect={select} /> : <Empty>No clear strengths were found.</Empty>}
+        </section>
+        <section aria-labelledby="improve-h">
+          <h3 id="improve-h" className="mb-4 text-lg font-bold">
+            What to improve
+          </h3>
+          {report.improvements.length ? (
+            <Marks items={report.improvements} tone="poor" onSelect={select} />
+          ) : (
+            <Empty>No clear problems were found.</Empty>
+          )}
+        </section>
       </div>
 
-      {v.kind === "cannot_assess" ? (
-        <p className="mt-5 text-lg font-bold">{v.reason}</p>
-      ) : (
-        <>
-          <p className="mt-5">
-            <span className="font-bold">{CONFIDENCE[report.confidence.level]}.</span>{" "}
-            <span className="text-pencil">{report.confidence.reasons.join(" ")}</span>
-          </p>
+      <section aria-labelledby="dims-h">
+        <h3 id="dims-h" className="mb-4 text-lg font-bold">
+          How the score was built
+        </h3>
+        <ul className="divide-y divide-line border-y border-line">
+          {report.dimensions.map((d) => (
+            <li key={d.key} className="grid grid-cols-[1fr_auto] items-center gap-x-6 gap-y-1 py-3 sm:grid-cols-[16rem_1fr_6rem]">
+              <span className={d.score === null ? "text-muted" : "font-bold"}>{d.label}</span>
+              {d.score !== null ? (
+                <>
+                  <span className="order-3 col-span-2 h-2 bg-line sm:order-none sm:col-span-1">
+                    <span className="block h-full bg-ink" style={{ width: `${Math.max(1, d.score)}%` }} />
+                  </span>
+                  <span className="text-right text-sm">
+                    <span className="font-bold">{d.score}</span>
+                    <span className="text-muted"> ({Math.round(d.appliedWeight * 100)}%)</span>
+                  </span>
+                </>
+              ) : (
+                <span className="col-span-2 text-sm text-muted sm:col-span-2">Not scored. {d.missingReason}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 text-sm text-muted">Score out of 100 and its share of the total. Dimensions that could not be measured are left out and the rest are rescaled.</p>
+      </section>
 
-          {report.strengths.length > 0 && (
-            <Section title="What went well">
-              <Marks items={report.strengths} tone="tick" />
-            </Section>
-          )}
-          {report.improvements.length > 0 && (
-            <Section title="What to improve">
-              <Marks items={report.improvements} tone="redpen" />
-            </Section>
-          )}
-
-          <Section title="How the score was built">
-            <ul className="space-y-4">
-              {report.dimensions.map((d) => (
-                <li key={d.key} className="relative">
-                  <Margin tone={d.score === null ? "pencil" : "redpen"}>{d.score === null ? "not marked" : `${d.score}`}</Margin>
-                  <div className="flex items-baseline justify-between gap-4">
-                    <span className={d.score === null ? "text-pencil" : "font-bold"}>{d.label}</span>
-                    {d.score !== null && <span className="shrink-0 text-sm text-pencil">counts {Math.round(d.appliedWeight * 100)}%</span>}
-                  </div>
-                  {d.score !== null ? (
-                    <div className="mt-1.5 h-1.5 bg-rule">
-                      <div className="h-full bg-ink" style={{ width: `${Math.max(1, d.score)}%` }} />
-                    </div>
-                  ) : (
-                    <p className="text-sm text-pencil">{d.missingReason}</p>
-                  )}
+      <div className="space-y-3">
+        <Fold title={`All key moments (${report.timeline.filter((m) => m.kind !== "screen").length})`}>
+          <ol className="space-y-2">
+            {report.timeline
+              .filter((m) => m.kind !== "screen")
+              .map((m, i) => (
+                <li key={i} className="grid grid-cols-[4.5rem_1fr] gap-3">
+                  <button type="button" onClick={() => select(m.atSec)} className="text-left font-bold underline decoration-line underline-offset-4 hover:decoration-ink">
+                    {fmt(m.atSec)}
+                  </button>
+                  <span>{m.text}</span>
                 </li>
               ))}
-            </ul>
-          </Section>
-
-          {report.timeline.length > 0 && (
-            <Section title="Key moments">
-              <ol className="space-y-2">
-                {report.timeline.map((t, i) => (
-                  <li key={i} className="relative">
-                    <Margin>{fmt(t.atSec)}</Margin>
-                    {t.text}
-                  </li>
-                ))}
-              </ol>
-            </Section>
-          )}
-        </>
-      )}
-
-      {report.measuredNotScored.length > 0 && (
-        <Section title="Measured but not scored">
+          </ol>
+        </Fold>
+        <Fold title="Measured but not scored">
           <dl className="space-y-3">
             {report.measuredNotScored.map((m) => (
               <div key={m.name}>
                 <dt>
                   <span className="font-bold">{m.name}:</span> {m.value}
                 </dt>
-                <dd className="text-sm text-pencil">{m.why}</dd>
+                <dd className="text-sm text-muted">{m.why}</dd>
               </div>
             ))}
           </dl>
-        </Section>
-      )}
-
-      {report.coverage.length > 0 && (
-        <Section title="What was examined">
+        </Fold>
+        <Fold title="What was examined">
           <ul className="space-y-2">
             {report.coverage.map((c) => (
-              <li key={c.signal} className="relative">
-                <Margin tone={c.status === "measured" ? "tick" : "pencil"}>
-                  {c.status === "measured" ? "✓ examined" : c.status === "partial" ? "partly" : "not examined"}
-                </Margin>
-                <span className="font-bold">{c.signal}.</span> <span className="text-pencil">{c.note}</span>
+              <li key={c.signal}>
+                <span className="font-bold">{c.signal}</span>{" "}
+                <span className={c.status === "measured" ? "text-good" : "text-muted"}>
+                  ({c.status === "measured" ? "examined" : c.status === "partial" ? "partly examined" : "not examined"})
+                </span>
+                <span className="block text-sm text-muted">{c.note}</span>
               </li>
             ))}
           </ul>
-        </Section>
-      )}
-
-      {report.limitations.length > 0 && (
-        <Section title="Limitations">
-          <ul className="list-disc space-y-1 pl-5 text-pencil">
+        </Fold>
+        <Fold title="Limitations">
+          <ul className="list-disc space-y-1 pl-5 text-muted">
             {report.limitations.map((l) => (
               <li key={l}>{l}</li>
             ))}
           </ul>
-        </Section>
-      )}
+        </Fold>
+      </div>
 
-      <p className="mt-10 text-sm text-pencil">
-        {fmt(report.media.durationSec)} of {report.media.hasVideo ? "video" : "audio"}. Rubric {report.rubricVersion}
-        {report.calibrated ? "" : ", not yet calibrated"}.
-      </p>
-      <button type="button" onClick={() => download(report)} className="mt-4 border-2 border-ink px-4 py-1.5 font-bold hover:bg-highlight">
-        Download report (JSON)
-      </button>
+      <footer className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-line pt-6 text-sm text-muted">
+        <button type="button" onClick={() => download(report)} className="rounded-md border border-ink/30 bg-panel px-4 py-2 font-bold text-ink hover:border-ink">
+          Download report (JSON)
+        </button>
+        <span>
+          {fmt(report.media.durationSec)} of {report.media.hasVideo ? "video" : "audio"}. Rubric {report.rubricVersion}
+          {report.calibrated ? "." : ", not yet calibrated against labelled classes."}
+        </span>
+      </footer>
     </article>
   );
 }
 
-function Stamp({ text }: { text: string }) {
+function Empty({ children }: { children: React.ReactNode }) {
+  return <p className="text-muted">{children}</p>;
+}
+
+function Fold({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="relative -ml-3 inline-block px-8 py-4">
-      <svg aria-hidden viewBox="0 0 220 90" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
-        <path
-          className="stamp-circle"
-          d="M30 12 C 90 -4, 190 2, 208 34 C 222 62, 160 88, 96 86 C 36 84, 4 64, 10 40 C 14 22, 40 10, 70 8"
-          fill="none"
-          stroke="var(--color-redpen)"
-          strokeWidth="3"
-          strokeLinecap="round"
-        />
-      </svg>
-      <p className="font-hand relative text-5xl font-bold text-redpen sm:text-6xl">{text}</p>
-    </div>
+    <details className="group rounded-md bg-panel ring-1 ring-line">
+      <summary className="flex items-center gap-2 px-4 py-3 font-bold hover:bg-mist/60">
+        <span aria-hidden className="chevron inline-block text-muted transition-transform">
+          ›
+        </span>
+        {title}
+      </summary>
+      <div className="border-t border-line px-4 py-4">{children}</div>
+    </details>
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="mt-12">
-      <h3 className="mb-4 text-xl font-bold">{title}</h3>
-      {children}
-    </section>
-  );
-}
-
-const TIME = /^(\d+:\d{2}(?::\d{2})?)\s+/;
-
-/** One marked observation: timestamp in the margin, quote or value under the statement. */
-function Marks({ items, tone }: { items: (Observation | Improvement)[]; tone: "tick" | "redpen" }) {
+/** Evidence-backed observations: the time links to the timeline, the quote or value sits under the statement. */
+function Marks({ items, tone, onSelect }: { items: (Observation | Improvement)[]; tone: "good" | "poor"; onSelect: (sec: number) => void }) {
+  const color = tone === "good" ? "var(--color-good)" : "var(--color-poor)";
   return (
     <ul className="space-y-6">
       {items.map((o, i) => {
         const hasTime = o.atSec !== undefined && TIME.test(o.measure);
         const detail = hasTime ? o.measure.replace(TIME, "") : o.measure;
         return (
-          <li key={i} className="relative">
-            <Margin tone={tone}>{hasTime ? fmt(o.atSec!) : tone === "tick" ? "✓" : "✗"}</Margin>
-            <p className="font-bold">{o.text}</p>
-            <p className={`mt-1 border-l-2 pl-3 ${tone === "tick" ? "border-tick/50" : "border-redpen/50"}`}>{detail}</p>
-            <p className="mt-1 text-pencil">{o.why}</p>
+          <li key={i} className="border-l-[3px] pl-4" style={{ borderColor: color }}>
+            <p className="font-bold leading-snug">{o.text}</p>
+            <p className="mt-1.5 text-[0.95rem]">
+              {hasTime && (
+                <button
+                  type="button"
+                  onClick={() => onSelect(o.atSec!)}
+                  className="mr-2 rounded bg-mist px-1.5 py-0.5 text-sm font-bold ring-1 ring-line hover:ring-ink"
+                  aria-label={`Show ${fmt(o.atSec!)} on the timeline`}
+                >
+                  {fmt(o.atSec!)}
+                </button>
+              )}
+              {detail}
+            </p>
+            <p className="mt-1.5 text-sm text-muted">{o.why}</p>
             {"action" in o && (
-              <p className="mt-2">
+              <p className="mt-2 text-[0.95rem]">
                 <span className="font-bold">Try this:</span> {o.action}
               </p>
             )}

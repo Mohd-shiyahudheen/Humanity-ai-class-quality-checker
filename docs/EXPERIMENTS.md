@@ -38,6 +38,16 @@ Other observations:
 - **Vision model:** it correctly described the good fixture's video as a test pattern rather than teaching material, so visual aids scored 0. That is right for this fixture. It also shows the vision model is not just agreeing with the transcript.
 - **Time:** 70–105 s per 2.3-minute class. Most of that is waiting on the vision model's limit of 8K tokens per minute, since 3 images count as about 6K tokens.
 
+### Later run: vision quota and rubric variance
+
+After about a dozen test runs in one day, the vision model returned a daily-limit error. The report named the gap ("Frame description failed (AI_DAILY_LIMIT)") and left visual aids out of the score. That reweighting, plus the rubric scoring two criteria one step higher (encouragement 4→5, understanding 3.5→4), moved the good class to Excellent 89, against 70–73 before.
+
+Changes made:
+
+- A step that was meant to run but failed now lowers confidence and names the failure.
+- The rubric's one-step variation between runs, even at temperature 0 with a fixed seed, is listed as a limitation.
+- Test runs on the deployed app should be limited, so the free daily vision quota is still available when evaluators test.
+
 ## Pending
 
 - Sample recordings: not yet provided (the dataset link in the brief is a placeholder). When they arrive and the organiser permits the services, `api/scripts/evaluate.ts` compares sound-only, transcript-only, screen-only and combined labels with the provided labels and writes anonymised results to `reports/`.

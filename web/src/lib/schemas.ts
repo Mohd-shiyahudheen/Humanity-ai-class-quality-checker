@@ -59,7 +59,15 @@ export const ReportSchema = z.object({
   dimensions: z.array(DimensionResultSchema),
   strengths: z.array(ObservationSchema),
   improvements: z.array(ImprovementSchema),
-  timeline: z.array(z.object({ atSec: z.number().nonnegative(), text: z.string() })),
+  timeline: z.array(
+    z.object({
+      atSec: z.number().nonnegative(),
+      /** Seconds the moment lasts (quiet stretches, long teacher talk). */
+      durationSec: z.number().nonnegative().optional(),
+      kind: z.enum(["strength", "concern", "neutral", "quiet", "screen"]),
+      text: z.string(),
+    }),
+  ),
   measuredNotScored: z.array(z.object({ name: z.string(), value: z.string(), why: z.string() })),
   coverage: z.array(z.object({ signal: z.string(), status: z.enum(["measured", "partial", "not_assessed"]), note: z.string() })),
   limitations: z.array(z.string()),
@@ -69,6 +77,8 @@ export const ReportSchema = z.object({
     hasVideo: z.boolean(),
     container: z.string(),
   }),
+  /** Lower score bounds of the Average, Good and Excellent bands (Poor starts at 0). */
+  bands: z.object({ Average: z.number(), Good: z.number(), Excellent: z.number() }),
   rubricVersion: z.string(),
   calibrated: z.boolean(),
   generatedAt: z.string(),
