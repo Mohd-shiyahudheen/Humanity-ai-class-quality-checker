@@ -84,6 +84,7 @@ export default function Home() {
           pollRef.current = setTimeout(tick, 2000);
         } catch (err) {
           if (err instanceof ApiError && err.code === "JOB_NOT_FOUND") return setRun({ state: "error", message: err.message, lost: true });
+          if (err instanceof ApiError && err.code === "BAD_RESPONSE") return setRun({ state: "error", message: err.message });
           // Rate limits and brief network blips: keep polling, more slowly.
           pollRef.current = setTimeout(tick, err instanceof ApiError && err.code === "RATE_LIMITED" ? 10_000 : 5000);
         }

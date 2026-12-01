@@ -77,5 +77,8 @@ export function uploadFile(file: File, code: string, onProgress: (fraction: numb
 
 export async function getJob(id: string, code: string): Promise<JobStatus> {
   const body = await call(`/analyses/${encodeURIComponent(id)}`, { headers: { "x-access-code": code }, cache: "no-store" });
-  return JobStatusSchema.parse(body);
+  const parsed = JobStatusSchema.safeParse(body);
+  if (!parsed.success)
+    throw new ApiError("BAD_RESPONSE", "The server sent a result this page cannot read. The page and server versions may differ; reload the page and try again.", 200);
+  return parsed.data;
 }
