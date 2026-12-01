@@ -42,6 +42,10 @@ describe.skipIf(!hasFfmpeg)("pipeline on synthetic recordings", () => {
     expect(poor.verdict.kind).toBe("label");
     expect(good.measuredNotScored).not.toEqual(poor.measuredNotScored);
     expect(good.timeline).not.toEqual(poor.timeline);
+    // Screen signals: the good fixture changes slides, the poor one is a still grey frame.
+    const changes = (r: Report) => r.measuredNotScored.find((m) => m.name.startsWith("Screen changes"))?.value;
+    expect(changes(good)).not.toBe(changes(poor));
+    expect(changes(poor)).toMatch(/^0%/);
   }, 120_000);
 
   it("gives the same label to a quieter copy of the same class", async () => {
@@ -73,7 +77,8 @@ describe.skipIf(!hasFfmpeg)("pipeline on synthetic recordings", () => {
     const r = await assess("audio_only.m4a");
     expect(r.verdict.kind).toBe("label");
     expect(r.media.hasVideo).toBe(false);
-    expect(r.coverage.find((c) => c.signal === "Screen")?.status).toBe("not_assessed");
+    expect(r.coverage.find((c) => c.signal === "Screen changes")?.status).toBe("not_assessed");
+    expect(r.coverage.find((c) => c.signal === "Transcript")?.note).toMatch(/switched off/);
   }, 60_000);
 
   it("every displayed observation carries a measured value", async () => {

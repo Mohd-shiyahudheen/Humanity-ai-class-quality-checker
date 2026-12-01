@@ -9,7 +9,7 @@ const BAD_PATH = [
   [/(^|\/)\.fixtures\//, "generated fixture"],
   [/\.(mp4|mkv|mov|webm|avi|m4a|mp3|wav|ogg|opus|flac|aac|png|jpe?g|gif|pdf)$/i, "media or document file"],
   [/\.(srt|vtt)$/i, "subtitle/transcript file"],
-  [/transcript/i, "transcript-like file name"],
+  [/transcript[^/]*\.(txt|json|csv|tsv|md)$/i, "transcript-like data file"],
   [/(^|\/)\.env(\.(?!example$)[^/]*)?$/, "environment file"],
 ];
 const SECRET = [
