@@ -204,7 +204,14 @@ export default function Home() {
 }
 
 function ServerNote({ server }: { server: Server }) {
-  if (server.state === "ready") return null;
+  if (server.state === "ready") {
+    if (server.health.cloudAi) return null;
+    return (
+      <p role="status" className="mt-5 border-l-4 border-redpen pl-3 text-sm">
+        Transcript analysis is switched off on this server, so results cover sound and screen only and confidence is low.
+      </p>
+    );
+  }
   const text = {
     checking: "Connecting to the server…",
     waking: "Waking the server. Free hosting sleeps when idle, so this takes about a minute.",
